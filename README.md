@@ -1,1 +1,11 @@
-# repo-template
+
+  # Geepers Chat
+
+  This is a code bundle for Geepers Chat. The original project is available at https://www.figma.com/design/WTIA8055s2mXlljvYYYpTn/Geepers-Chat.
+
+  ## Running the code
+
+  Run `npm i` to install the dependencies.
+
+  Run `npm run dev` to start the development server.
+  
