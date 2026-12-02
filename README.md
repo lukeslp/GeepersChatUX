@@ -1,6 +1,6 @@
 # Geepers Chat
 
-Geepers Chat is a React/Vite chat interface prototype exported from Figma. It includes sample conversations, provider settings, reference panels, and a hexagonal brainstorming view.
+I use Geepers Chat to prototype a React/Vite chat interface exported from Figma. I included sample conversations, provider settings, reference panels, and a hexagonal brainstorming view.
 
 The original design is available at https://www.figma.com/design/WTIA8055s2mXlljvYYYpTn/Geepers-Chat.
 
