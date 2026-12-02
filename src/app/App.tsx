@@ -4,8 +4,8 @@ import {
   Send, Hexagon, Globe, X, Moon, Sun, Search, BookOpen, Lightbulb,
   CheckCircle2, Circle, Pin, PinOff, Bot, User, Loader2, Sparkles,
   Square, Mic, Image as ImageIcon, MessageCircle, ChevronDown, BarChart2,
-  Map, FileText, Star, RefreshCw, Eye, EyeOff, Cpu, Cloud, Zap,
-  Thermometer, Brain, CheckCheck, AlertCircle, ChevronRight, Server,
+  Map, FileText, Star, RefreshCw, Cpu, Cloud, Zap,
+  Thermometer, Brain, AlertCircle, ChevronRight, Server,
 } from "lucide-react";
 
 // ─── Provider / model catalogue ───────────────────────────────────────────────
@@ -19,8 +19,6 @@ interface Provider {
   icon: string;
   description: string;
   needsKey: boolean;
-  keyLabel?: string;
-  keyPlaceholder?: string;
   defaultUrl?: string;
   urlEditable?: boolean;
   models: { id: string; label: string; tags?: string[] }[];
@@ -97,8 +95,6 @@ const PROVIDERS: Provider[] = [
     icon: "🦙",
     description: "Ollama-hosted cloud inference",
     needsKey: true,
-    keyLabel: "API Key",
-    keyPlaceholder: "ollama_...",
     defaultUrl: "https://api.ollama.com",
     models: [
       { id: "llama3.1:8b", label: "Llama 3.1 8B" },
@@ -113,8 +109,6 @@ const PROVIDERS: Provider[] = [
     icon: "◆",
     description: "Claude models via Anthropic API",
     needsKey: true,
-    keyLabel: "API Key",
-    keyPlaceholder: "sk-ant-...",
     models: [
       { id: "claude-opus-4-5", label: "Claude Opus 4.5", tags: ["large", "reasoning"] },
       { id: "claude-sonnet-4-5", label: "Claude Sonnet 4.5", tags: ["balanced"] },
@@ -130,8 +124,6 @@ const PROVIDERS: Provider[] = [
     icon: "⬡",
     description: "GPT-4o, o3, and more via OpenAI API",
     needsKey: true,
-    keyLabel: "API Key",
-    keyPlaceholder: "sk-...",
     models: [
       { id: "gpt-4o", label: "GPT-4o", tags: ["balanced"] },
       { id: "gpt-4o-mini", label: "GPT-4o mini", tags: ["fast"] },
@@ -148,8 +140,6 @@ const PROVIDERS: Provider[] = [
     icon: "◎",
     description: "Command R models via Cohere API",
     needsKey: true,
-    keyLabel: "API Key",
-    keyPlaceholder: "...",
     models: [
       { id: "command-r-plus-08-2024", label: "Command R+ (Aug 2024)", tags: ["large", "tools"] },
       { id: "command-r-08-2024", label: "Command R (Aug 2024)", tags: ["tools"] },
@@ -163,8 +153,6 @@ const PROVIDERS: Provider[] = [
     icon: "𝙼",
     description: "Mistral, Codestral, and more",
     needsKey: true,
-    keyLabel: "API Key",
-    keyPlaceholder: "...",
     models: [
       { id: "mistral-large-latest", label: "Mistral Large", tags: ["large"] },
       { id: "mistral-small-latest", label: "Mistral Small", tags: ["fast"] },
@@ -179,8 +167,6 @@ const PROVIDERS: Provider[] = [
     icon: "𝕏",
     description: "Grok models via xAI API",
     needsKey: true,
-    keyLabel: "API Key",
-    keyPlaceholder: "xai-...",
     models: [
       { id: "grok-3", label: "Grok 3", tags: ["large"] },
       { id: "grok-3-mini", label: "Grok 3 Mini", tags: ["fast", "reasoning"] },
@@ -206,7 +192,6 @@ interface AppSettings {
   providerId: string;
   modelId: string;
   serverUrl: string;
-  apiKeys: Record<string, string>; // provider id → key
   temperature: number;
   maxTokens: number;
   enableTools: boolean;
@@ -221,7 +206,12 @@ interface AppSettings {
 function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(LS_KEY);
-    if (raw) return { ...defaultSettings(), ...JSON.parse(raw) };
+    if (raw) {
+      const settings = sanitizeSettings(JSON.parse(raw));
+      // Rewrite legacy settings without stored API keys.
+      saveSettings(settings);
+      return settings;
+    }
   } catch {}
   return defaultSettings();
 }
@@ -231,7 +221,6 @@ function defaultSettings(): AppSettings {
     providerId: "anthropic",
     modelId: "claude-sonnet-4-5",
     serverUrl: "",
-    apiKeys: {},
     temperature: 0.7,
     maxTokens: 4096,
     enableTools: true,
@@ -244,8 +233,16 @@ function defaultSettings(): AppSettings {
   };
 }
 
+function sanitizeSettings(value: Partial<AppSettings>): AppSettings {
+  // Only persist known prototype preferences, never legacy keys or extra fields.
+  return Object.fromEntries(Object.entries(defaultSettings()).map(([key, fallback]) => {
+    const setting = value?.[key as keyof AppSettings];
+    return [key, typeof setting === typeof fallback ? setting : fallback];
+  })) as AppSettings;
+}
+
 function saveSettings(s: AppSettings) {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch {}
+  try { localStorage.setItem(LS_KEY, JSON.stringify(sanitizeSettings(s))); } catch {}
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -407,43 +404,20 @@ function Toggle({ value, onToggle }: { value: boolean; onToggle: () => void }) {
   );
 }
 
-function ApiKeyInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
-  const [show, setShow] = useState(false);
-  return (
-    <div className="relative">
-      <input
-        type={show ? "text" : "password"}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder ?? "Paste API key…"}
-        className="w-full rounded-xl border border-border bg-background px-3 py-2 pr-9 text-sm font-mono placeholder:text-muted-foreground/40 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all"
-      />
-      <button
-        type="button"
-        onClick={() => setShow((s) => !s)}
-        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground/50 hover:text-muted-foreground transition-colors"
-        tabIndex={-1}
-      >
-        {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-      </button>
-    </div>
-  );
-}
-
 function ConnBadge({ status }: { status: ConnStatus }) {
   if (status === "connected") return (
     <span className="flex items-center gap-1 text-[10px] text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full font-medium">
-      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse inline-block" />Connected
+      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse inline-block" />Simulated connection
     </span>
   );
   if (status === "testing") return (
     <span className="flex items-center gap-1 text-[10px] text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full font-medium">
-      <Loader2 className="w-3 h-3 animate-spin" />Testing…
+      <Loader2 className="w-3 h-3 animate-spin" />Simulating…
     </span>
   );
   return (
     <span className="flex items-center gap-1 text-[10px] text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full font-medium">
-      <AlertCircle className="w-3 h-3" />Disconnected
+      <AlertCircle className="w-3 h-3" />Demo idle
     </span>
   );
 }
@@ -464,17 +438,11 @@ function SettingsPanel({
   const [customModel, setCustomModel] = useState("");
 
   const provider = PROVIDERS.find((p) => p.id === settings.providerId) ?? PROVIDERS[0];
-  const apiKey = settings.apiKeys[settings.providerId] ?? "";
-
-  const setKey = (key: string) => {
-    onUpdate({ apiKeys: { ...settings.apiKeys, [settings.providerId]: key } });
-  };
 
   const testConnection = () => {
     setConnStatus("testing");
     setTimeout(() => {
-      const key = settings.apiKeys[settings.providerId] ?? "";
-      setConnStatus(provider.needsKey && !key ? "disconnected" : "connected");
+      setConnStatus("connected");
     }, 1200);
   };
 
@@ -545,7 +513,6 @@ function SettingsPanel({
                     key={p.id}
                     provider={p}
                     selected={settings.providerId === p.id}
-                    hasKey={!!(settings.apiKeys[p.id])}
                     onSelect={() => {
                       onUpdate({ providerId: p.id, modelId: p.models[0].id, serverUrl: "" });
                       setConnStatus("disconnected");
@@ -580,13 +547,15 @@ function SettingsPanel({
                 {/* API key — cloud providers */}
                 {provider.needsKey && (
                   <div>
-                    <label className="text-xs text-muted-foreground block mb-1">{provider.keyLabel ?? "API Key"}</label>
-                    <ApiKeyInput value={apiKey} onChange={setKey} placeholder={provider.keyPlaceholder} />
-                    {apiKey && (
-                      <p className="text-[10px] text-emerald-600 mt-1 flex items-center gap-1">
-                        <CheckCheck className="w-3 h-3" /> Key saved locally
-                      </p>
-                    )}
+                    <label htmlFor="demo-api-key" className="text-xs text-muted-foreground block mb-1">API Key</label>
+                    <input
+                      id="demo-api-key"
+                      disabled
+                      value=""
+                      placeholder="Disabled in this prototype"
+                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm cursor-not-allowed opacity-60"
+                    />
+                    <p className="text-[10px] text-muted-foreground mt-1">No API keys are accepted or stored.</p>
                   </div>
                 )}
 
@@ -641,7 +610,7 @@ function SettingsPanel({
                   className="w-full flex items-center justify-center gap-2 py-2 rounded-xl border border-border bg-background hover:bg-accent text-sm font-medium transition-colors disabled:opacity-50"
                 >
                   <RefreshCw className={cn("w-3.5 h-3.5", connStatus === "testing" && "animate-spin")} />
-                  {connStatus === "testing" ? "Testing…" : "Test connection"}
+                  {connStatus === "testing" ? "Simulating…" : "Simulate connection test"}
                 </button>
               </div>
             </div>
@@ -777,7 +746,7 @@ function SettingsPanel({
   );
 }
 
-function ProviderCard({ provider, selected, hasKey, onSelect }: { provider: Provider; selected: boolean; hasKey?: boolean; onSelect: () => void }) {
+function ProviderCard({ provider, selected, onSelect }: { provider: Provider; selected: boolean; onSelect: () => void }) {
   return (
     <button
       onClick={onSelect}
@@ -792,8 +761,8 @@ function ProviderCard({ provider, selected, hasKey, onSelect }: { provider: Prov
         <p className="text-xs text-muted-foreground/60 truncate">{provider.description}</p>
       </div>
       {provider.needsKey && (
-        <span className={cn("text-[9px] px-1.5 py-0.5 rounded-full shrink-0 font-medium", hasKey ? "bg-emerald-100 text-emerald-700" : "bg-muted text-muted-foreground/60")}>
-          {hasKey ? "Key set" : "Needs key"}
+        <span className="text-[9px] px-1.5 py-0.5 rounded-full shrink-0 font-medium bg-muted text-muted-foreground/60">
+          Demo
         </span>
       )}
       {selected && <div className="w-2 h-2 rounded-full bg-primary shrink-0" />}
@@ -980,7 +949,7 @@ function ChatInputBar({ onSend, sending, onStop, viewMode, onViewMode }: {
             ? <button onClick={onStop} className="h-8 w-8 rounded-lg bg-destructive text-destructive-foreground flex items-center justify-center shrink-0 mb-0.5"><Square className="w-4 h-4" /></button>
             : <button onClick={submit} disabled={!value.trim()} className="h-8 w-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center shrink-0 mb-0.5 hover:opacity-90 disabled:opacity-30 disabled:cursor-not-allowed transition-all"><Send className="w-4 h-4" /></button>}
         </div>
-        <p className="text-center text-[10px] text-muted-foreground/30">Geepers can make mistakes. Double-check important info.</p>
+        <p className="text-center text-[10px] text-muted-foreground/30">UI prototype. Replies are simulated.</p>
       </div>
     </div>
   );
@@ -1181,7 +1150,7 @@ export default function App() {
       : c));
     setSending(true);
     setTimeout(() => {
-      const reply: Message = { id: `m${Date.now() + 1}`, role: "assistant", content: "This is a static prototype — in the real Geepers, I'd search for sources, stream a cited answer, and add references to the right panel.", timestamp: Date.now() };
+      const reply: Message = { id: `m${Date.now() + 1}`, role: "assistant", content: "This is a UI prototype. Replies are simulated; no provider request was sent.", timestamp: Date.now() };
       setConversations((prev) => prev.map((c) => c.id === activeId ? { ...c, messages: [...c.messages, reply] } : c));
       setSending(false);
     }, 1400);
@@ -1241,6 +1210,10 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        <p className="px-3 py-2 text-xs text-muted-foreground border-b border-border shrink-0">
+          UI prototype: replies, connection tests, voice controls, and provider integrations are simulated.
+        </p>
 
         {/* Body */}
         <div className="flex-1 flex min-h-0 overflow-hidden">
